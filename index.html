@@ -279,7 +279,7 @@ renderFrames();count();
 FRAMES.forEach(f=>loadImg(`frames/${f.id}.png?v=4`).then(i=>imgs[f.id]=i).catch(()=>{}));
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)cancelled=true});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){cancelled=true;tapped()}});
 }
 </script>
 </body>
