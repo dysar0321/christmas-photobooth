@@ -120,7 +120,7 @@ video.mir{transform:scaleX(-1)}
 const SG=['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'];
 const SG_SLOTS=[[0.0583,0.1028,0.4229,0.3111],[0.5188,0.1028,0.4229,0.3111],[0.0583,0.4361,0.4229,0.3111],[0.5188,0.4361,0.4229,0.3111]];
 const FRAMES=[
- ...SG.map((o,i)=>({id:`simbang-gabi-${i+1}`,name:i===8?'Noche Buena · 9th Night':`Simbang Gabi · ${o} Night`,kind:`4 photos · 4R · Dec ${16+i}`,night:i+1,strip:false,w:2400,h:3600,slots:SG_SLOTS})),
+ ...SG.map((o,i)=>({id:`simbang-gabi-${i+1}`,name:i===8?'Noche Buena · 9th Night':`Simbang Gabi · ${o} Night`,kind:`4 photos · 4R · Dec ${15+i}`,night:i+1,strip:false,w:2400,h:3600,slots:SG_SLOTS})),
  {id:'cranberry',name:'Cranberry',kind:'3 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.0367,0.88,0.245],[0.06,0.2933,0.88,0.2467],[0.06,0.5517,0.88,0.245]]},
  {id:'evergreen',name:'Evergreen',kind:'4 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.05,0.88,0.19],[0.06,0.2483,0.88,0.19],[0.06,0.4467,0.88,0.19],[0.06,0.645,0.88,0.19]]},
  {id:'noche-buena',name:'Noche Buena',kind:'4 photos · 4R',strip:false,w:2400,h:3600,slots:[[0.065,0.115,0.4225,0.375],[0.5125,0.115,0.4225,0.375],[0.065,0.5067,0.4225,0.375],[0.5125,0.5067,0.4225,0.375]]},
@@ -128,9 +128,9 @@ const FRAMES=[
 ];
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
-// Simbang Gabi: Dec 16 = 1st night … Dec 24 = 9th night (Noche Buena)
+// Simbang Gabi: Dec 15 = 1st night … Dec 23 = 9th night; Dec 24 (Noche Buena) stays on the 9th
 const today=new Date(),dayKey=today.toDateString();
-const tonight=today.getMonth()===11&&today.getDate()>=16&&today.getDate()<=24?`simbang-gabi-${today.getDate()-15}`:null;
+const tonight=today.getMonth()===11&&today.getDate()>=15&&today.getDate()<=24?`simbang-gabi-${Math.min(9,today.getDate()-14)}`:null;
 let sel=store.get('frame','cranberry'),timer=+store.get('timer','5'),mirror=store.get('mirror','1')==='1';
 let stream=null,shots=[],running=false,cancelled=false,lastBlob=null,lastFile=null,actx=null;
 const imgs={};
