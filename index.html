@@ -257,7 +257,12 @@ async function camera(){
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser can’t use the camera here. Open the booth from its https link in Safari.');
   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:await camConstraints()}).catch(e=>{if(cam!=='wide')throw e;return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})});stream.cam=cam;
-  if(cam==='wide')await widest();
+  if(cam==='wide'){
+    // camera names are blank until access is allowed: look again now, and switch to the ultra-wide if it's a different camera
+    const d=await pickWide(),cur=stream.getVideoTracks()[0].getSettings().deviceId;
+    if(d&&d.deviceId&&d.deviceId!==cur){try{const s2=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId},width:{ideal:1920},height:{ideal:1440}}});stream.getTracks().forEach(t=>t.stop());stream=s2;stream.cam=cam}catch(e){}}
+    await widest();
+  }
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
   for(let i=0;i<50&&!v.videoWidth;i++)await sleep(100);
   return stream;
