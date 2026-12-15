@@ -28,15 +28,17 @@ button:disabled{opacity:.45}
 button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #home{background:radial-gradient(1200px 600px at 20% -10%,#1d5a47,transparent),var(--green2);overflow:auto}
 .top{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap}
-.frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:26px 0;flex:1;min-height:0}
+.frames{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px;margin:26px 0;flex:none}
 @media(max-width:760px){.frames{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .fr{background:rgba(255,255,255,.06);border-radius:18px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:10px;border:3px solid transparent;color:var(--ink);min-height:0}
+.fr{position:relative}.fr .tag{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1;background:var(--gold);color:#3a2a00;font:700 13px/1 system-ui,sans-serif;font-style:normal;letter-spacing:.06em;text-transform:uppercase;padding:6px 12px;border-radius:999px;box-shadow:0 4px 12px -4px #000}
 .fr.sel{border-color:var(--gold);background:rgba(255,209,102,.12)}
-.fr .pv{flex:1;min-height:0;width:100%;display:flex;align-items:center;justify-content:center}
-.fr img{max-width:100%;max-height:min(42vh,420px);border-radius:6px;background:#e9d6c3;box-shadow:0 10px 24px -12px #000}
+.fr .pv{flex:none;width:100%;display:flex;align-items:center;justify-content:center}
+.fr img{max-width:100%;max-height:min(30vh,320px);border-radius:6px;background:#e9d6c3;box-shadow:0 10px 24px -12px #000}
 .fr b{font-size:16px}.fr small{color:var(--mute);font-weight:500}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .bar .grow{flex:1}
+#home>.bar{position:sticky;bottom:0;z-index:2;margin:0 -4px;padding:16px 4px max(4px,env(safe-area-inset-bottom));background:linear-gradient(rgba(11,42,33,0),var(--green2) 35%)}
 .seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:4px}
 .seg button{background:transparent;color:var(--ink);min-height:44px;padding:8px 16px}
 .seg button.on{background:var(--ink);color:var(--green2)}
@@ -115,7 +117,10 @@ video.mir{transform:scaleX(-1)}
 
 <script>
 {
+const SG=['1st','2nd','3rd','4th','5th','6th','7th','8th','9th'];
+const SG_SLOTS=[[0.0583,0.1028,0.4229,0.3111],[0.5188,0.1028,0.4229,0.3111],[0.0583,0.4361,0.4229,0.3111],[0.5188,0.4361,0.4229,0.3111]];
 const FRAMES=[
+ ...SG.map((o,i)=>({id:`simbang-gabi-${i+1}`,name:i===8?'Noche Buena · 9th Night':`Simbang Gabi · ${o} Night`,kind:`4 photos · 4R · Dec ${16+i}`,night:i+1,strip:false,w:2400,h:3600,slots:SG_SLOTS})),
  {id:'cranberry',name:'Cranberry',kind:'3 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.0367,0.88,0.245],[0.06,0.2933,0.88,0.2467],[0.06,0.5517,0.88,0.245]]},
  {id:'evergreen',name:'Evergreen',kind:'4 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.05,0.88,0.19],[0.06,0.2483,0.88,0.19],[0.06,0.4467,0.88,0.19],[0.06,0.645,0.88,0.19]]},
  {id:'noche-buena',name:'Noche Buena',kind:'4 photos · 4R',strip:false,w:2400,h:3600,slots:[[0.065,0.115,0.4225,0.375],[0.5125,0.115,0.4225,0.375],[0.065,0.5067,0.4225,0.375],[0.5125,0.5067,0.4225,0.375]]},
@@ -123,9 +128,15 @@ const FRAMES=[
 ];
 const $=id=>document.getElementById(id);
 const store={get(k,d){try{const v=localStorage.getItem(k);return v===null?d:v}catch(e){return d}},set(k,v){try{localStorage.setItem(k,v)}catch(e){}}};
+// Simbang Gabi: Dec 16 = 1st night … Dec 24 = 9th night (Noche Buena)
+const today=new Date(),dayKey=today.toDateString();
+const tonight=today.getMonth()===11&&today.getDate()>=16&&today.getDate()<=24?`simbang-gabi-${today.getDate()-15}`:null;
 let sel=store.get('frame','cranberry'),timer=+store.get('timer','5'),mirror=store.get('mirror','1')==='1';
 let stream=null,shots=[],running=false,cancelled=false,lastBlob=null,lastFile=null,actx=null;
 const imgs={};
+// on a new day, start on tonight's Simbang Gabi frame (a pick made today is kept)
+if(tonight&&store.get('frameDay','')!==dayKey){sel=tonight;store.set('frame',sel);store.set('frameDay',dayKey)}
+if(!FRAMES.some(f=>f.id===sel))sel=FRAMES[0].id;
 
 function show(id){document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id))}
 function err(t){const e=$('err');e.textContent=t;e.style.display='block';clearTimeout(err.t);err.t=setTimeout(()=>e.style.display='none',6000)}
@@ -134,9 +145,9 @@ const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(
 
 // ---------- frames picker ----------
 function renderFrames(){
-  $('frames').innerHTML=FRAMES.map(f=>`<button class="fr${f.id===sel?' sel':''}" data-id="${f.id}"><span class="pv"><img src="frames/${f.id}.png" alt=""></span><b>${f.name}</b><small>${f.kind}</small></button>`).join('');
+  $('frames').innerHTML=FRAMES.map(f=>`<button class="fr${f.id===sel?' sel':''}${f.id===tonight?' tn':''}" data-id="${f.id}">${f.id===tonight?'<i class="tag">Tonight</i>':''}<span class="pv"><img src="frames/${f.id}.png" alt=""></span><b>${f.name}</b><small>${f.kind}</small></button>`).join('');
 }
-$('frames').addEventListener('click',e=>{const b=e.target.closest('.fr');if(!b)return;sel=b.dataset.id;store.set('frame',sel);renderFrames()});
+$('frames').addEventListener('click',e=>{const b=e.target.closest('.fr');if(!b)return;sel=b.dataset.id;store.set('frame',sel);store.set('frameDay',dayKey);renderFrames()});
 function seg(id,val,on){const el=$(id);const paint=v=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));paint(val);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;paint(b.dataset.v);on(b.dataset.v)})}
 seg('timer',timer,v=>{timer=+v;store.set('timer',v)});
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
@@ -203,7 +214,7 @@ async function compose(f){
   sx.fillStyle='#fff';sx.fillRect(0,0,2400,3600);
   if(f.strip){sx.drawImage(fc,0,0,1200,3600);sx.drawImage(fc,1200,0,1200,3600)}else sx.drawImage(fc,0,0,2400,3600);
   lastBlob=await new Promise(r=>sh.toBlob(r,'image/jpeg',.92));
-  const name=`christmas-eve-4R-${stamp()}.jpg`;lastFile=new File([lastBlob],name,{type:'image/jpeg'});
+  const name=f.night?`simbang-gabi-night${f.night}-4R-${stamp()}.jpg`:`christmas-eve-4R-${stamp()}.jpg`;lastFile=new File([lastBlob],name,{type:'image/jpeg'});
   $('sheet').src=URL.createObjectURL(lastBlob);$('msg').textContent='';
   show('review');
   try{await dbPut({id:Date.now(),name,blob:lastBlob});$('msg').textContent='Kept in Saved photos. Tap Save to Photos to copy it to your Photos app.';count()}catch(e){$('msg').textContent='Tap Save to Photos so you don’t lose this one.'}
@@ -245,6 +256,7 @@ $('toGallery').onclick=()=>{renderGallery();show('gallery')};
 $('back').onclick=()=>{count();show('home')};
 
 renderFrames();count();
+{const b=document.querySelector('.fr.sel');if(b&&b.scrollIntoView)setTimeout(()=>b.scrollIntoView({block:'center'}),50)}
 FRAMES.forEach(f=>loadImg(`frames/${f.id}.png`).then(i=>imgs[f.id]=i).catch(()=>{}));
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
