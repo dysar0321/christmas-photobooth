@@ -52,7 +52,6 @@ video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;dis
 video.mir{transform:scaleX(-1)}
 #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 min(38vw,300px)/1 Georgia,serif;color:#fff;text-shadow:0 6px 40px rgba(0,0,0,.6);pointer-events:none}
-#cam .wideBtn{display:none}#cam.haswide .wideBtn{display:inline-block}
 #light{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .15s}#light.on{opacity:1}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
 #flash.go{opacity:1;transition:none}
@@ -213,8 +212,8 @@ seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
 // Camera: Front (selfie) or Back. Flash: the device's LED light where Safari allows it; otherwise a bright white screen (front camera).
 let cam=['environment','wide'].includes(store.get('cam',''))?store.get('cam'):'user',flashOn=store.get('flash','0')==='1';
 const useMirror=()=>mirror&&cam==='user';
-const paintCam=()=>{$('cam').classList.toggle('haswide',store.get('hasWide','0')==='1');$('mirrorOpt').style.display=cam==='user'?'':'none'};
-seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)findWide().then(paintCam);
+const paintCam=()=>{$('mirrorOpt').style.display=cam==='user'?'':'none'};
+seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();
 seg('flashSet',flashOn?1:0,v=>{flashOn=v==='1';store.set('flash',v)});
 function torchOK(){try{const t=stream&&stream.getVideoTracks()[0];return !!(t&&t.getCapabilities&&t.getCapabilities().torch)}catch(e){return false}}
 async function torch(on){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]})}catch(e){}}
@@ -232,19 +231,33 @@ function beep(f,d,vol){if(!actx)return;try{const o=actx.createOscillator(),g=act
 
 // ---------- camera ----------
 // 0.5×: the iPhone's ultra-wide back camera, found by its name once camera access is allowed
-let wideId=null;
-async function findWide(){try{const ds=await navigator.mediaDevices.enumerateDevices();const d=ds.find(x=>x.kind==='videoinput'&&/ultra ?wide/i.test(x.label));wideId=d?d.deviceId:null;store.set('hasWide',wideId?'1':'0')}catch(e){}return wideId}
+// 0.5×: the ultra-wide back camera. Safari names cameras e.g. "Back Ultra Wide Camera"; on some iPhones only a
+// combined "Back Triple/Dual Wide Camera" is listed, whose widest zoom is the ultra-wide lens.
+let camNames=[];
+async function pickWide(){
+  try{
+    const ds=(await navigator.mediaDevices.enumerateDevices()).filter(x=>x.kind==='videoinput');camNames=ds.map(d=>d.label||'?');
+    const by=re=>ds.find(d=>re.test(d.label)&&!/front|frontal|avant|vorder/i.test(d.label));
+    return by(/ultra/i)||by(/triple|dual wide/i)||null;
+  }catch(e){return null}
+}
 async function camConstraints(){
   const size={width:{ideal:1920},height:{ideal:1440}};
-  if(cam==='wide'){const id=wideId||await findWide();if(id)return{deviceId:{exact:id},...size}}
+  if(cam==='wide'){const d=await pickWide();if(d&&d.deviceId)return{deviceId:{exact:d.deviceId},...size}}
   return{facingMode:{ideal:cam==='wide'?'environment':cam},...size};
+}
+// in 0.5× mode zoom out as far as the camera allows; tell once if this device has no wider view
+async function widest(){
+  const t=stream.getVideoTracks()[0],label=t.label||'';let ok=/ultra/i.test(label);
+  try{const z=t.getCapabilities&&t.getCapabilities().zoom;if(z&&typeof z.min==='number'){await t.applyConstraints({advanced:[{zoom:z.min}]});if(z.min<1||/triple|dual wide/i.test(label))ok=true}}catch(e){}
+  if(!ok&&!widest.warned){widest.warned=1;err('0.5× isn’t available here, so the normal back camera is used. Cameras found: '+(camNames.join(', ')||'none'))}
 }
 async function camera(){
   if(stream&&stream.active&&stream.cam===cam)return stream;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser can’t use the camera here. Open the booth from its https link in Safari.');
   stream=await navigator.mediaDevices.getUserMedia({audio:false,video:await camConstraints()}).catch(e=>{if(cam!=='wide')throw e;return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})});stream.cam=cam;
-  findWide().then(paintCam);
+  if(cam==='wide')await widest();
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
   for(let i=0;i<50&&!v.videoWidth;i++)await sleep(100);
   return stream;
