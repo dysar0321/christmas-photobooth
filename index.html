@@ -52,6 +52,7 @@ video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;dis
 video.mir{transform:scaleX(-1)}
 #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 min(38vw,300px)/1 Georgia,serif;color:#fff;text-shadow:0 6px 40px rgba(0,0,0,.6);pointer-events:none}
+#cam .wideBtn{display:none}#cam.haswide .wideBtn{display:inline-block}
 #light{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .15s}#light.on{opacity:1}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
 #flash.go{opacity:1;transition:none}
@@ -125,7 +126,7 @@ video.mir{transform:scaleX(-1)}
     <span class="opt"><span class="lbl" style="margin-left:10px">Timer</span>
     <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Camera</span>
-    <div class="seg" id="cam"><button data-v="user">Front</button><button data-v="environment">Back</button></div></span>
+    <div class="seg" id="cam"><button data-v="user">Front</button><button data-v="environment">Back</button><button data-v="wide" class="wideBtn">0.5×</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Flash</span>
     <div class="seg" id="flashSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
     <span class="opt" id="mirrorOpt"><span class="lbl" style="margin-left:10px">Mirror</span>
@@ -210,10 +211,10 @@ $('vid').addEventListener('click',tapped);$('freeze').addEventListener('click',t
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventDefault();tapped()}});
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
 // Camera: Front (selfie) or Back. Flash: the device's LED light where Safari allows it; otherwise a bright white screen (front camera).
-let cam=store.get('cam','user')==='environment'?'environment':'user',flashOn=store.get('flash','0')==='1';
+let cam=['environment','wide'].includes(store.get('cam',''))?store.get('cam'):'user',flashOn=store.get('flash','0')==='1';
 const useMirror=()=>mirror&&cam==='user';
-const paintCam=()=>{$('mirrorOpt').style.display=cam==='user'?'':'none'};
-seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();
+const paintCam=()=>{$('cam').classList.toggle('haswide',store.get('hasWide','0')==='1');$('mirrorOpt').style.display=cam==='user'?'':'none'};
+seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();if(navigator.mediaDevices&&navigator.mediaDevices.enumerateDevices)findWide().then(paintCam);
 seg('flashSet',flashOn?1:0,v=>{flashOn=v==='1';store.set('flash',v)});
 function torchOK(){try{const t=stream&&stream.getVideoTracks()[0];return !!(t&&t.getCapabilities&&t.getCapabilities().torch)}catch(e){return false}}
 async function torch(on){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]})}catch(e){}}
@@ -230,11 +231,20 @@ async function flashUp(){
 function beep(f,d,vol){if(!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=vol||0.08;o.connect(g);g.connect(actx.destination);o.start();g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+d);o.stop(actx.currentTime+d)}catch(e){}}
 
 // ---------- camera ----------
+// 0.5×: the iPhone's ultra-wide back camera, found by its name once camera access is allowed
+let wideId=null;
+async function findWide(){try{const ds=await navigator.mediaDevices.enumerateDevices();const d=ds.find(x=>x.kind==='videoinput'&&/ultra ?wide/i.test(x.label));wideId=d?d.deviceId:null;store.set('hasWide',wideId?'1':'0')}catch(e){}return wideId}
+async function camConstraints(){
+  const size={width:{ideal:1920},height:{ideal:1440}};
+  if(cam==='wide'){const id=wideId||await findWide();if(id)return{deviceId:{exact:id},...size}}
+  return{facingMode:{ideal:cam==='wide'?'environment':cam},...size};
+}
 async function camera(){
   if(stream&&stream.active&&stream.cam===cam)return stream;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser can’t use the camera here. Open the booth from its https link in Safari.');
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cam},width:{ideal:1920},height:{ideal:1440}}});stream.cam=cam;
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:await camConstraints()}).catch(e=>{if(cam!=='wide')throw e;return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})});stream.cam=cam;
+  findWide().then(paintCam);
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
   for(let i=0;i<50&&!v.videoWidth;i++)await sleep(100);
   return stream;
