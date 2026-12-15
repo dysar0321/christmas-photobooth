@@ -311,7 +311,7 @@ function grab(){
   const v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
   const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);if(warm){x.setTransform(1,0,0,1,0,0);warmVivid(c)}return c;
 }
-// Warm Vivid filter (the "Warm Vivid" sample Dysar picked): a little more contrast, richer colour,
+// Warm Vivid filter (the "Warm Vivid" look): a little more contrast, richer colour,
 // warmer tones. Pixel maths on the captured photo, so it looks the same in every browser.
 function warmVivid(canvas) {
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
