@@ -39,7 +39,9 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .bar .grow{flex:1}
 #timer .t0{display:none}#timer.man .t0{display:inline-block}
-#snap{display:none;white-space:nowrap;flex:none;background:var(--red);color:#fff;font-size:22px;padding:16px 34px;min-height:64px}#snap.on{display:inline-block}
+#snap{display:none;position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(84px,15vh,150px) + 70px);transform:translateX(-50%);z-index:3;width:96px;height:96px;min-height:0;padding:0;border-radius:50%;background:transparent;border:6px solid #fff;box-shadow:0 6px 24px rgba(0,0,0,.45)}
+#snap::after{content:'';position:absolute;inset:6px;border-radius:50%;background:#fff;transition:transform .12s}
+#snap:active::after{transform:scale(.86)}#snap.on{display:block}
 #home>.bar{position:sticky;bottom:0;z-index:2;margin:0 -4px;padding:16px 4px max(4px,env(safe-area-inset-bottom));background:linear-gradient(rgba(11,42,33,0),var(--green2) 35%)}
 .seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:4px}
 .seg button{background:transparent;color:var(--ink);min-height:44px;padding:8px 16px}
@@ -98,7 +100,8 @@ video.mir{transform:scaleX(-1)}
   <img id="freeze" alt="">
   <div id="count"></div>
   <div id="flash"></div>
-  <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button id="snap">📸 Take photo</button><button class="ghost" id="cancel">Cancel</button></div>
+  <button id="snap" aria-label="Take photo"></button>
+  <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button class="ghost" id="cancel">Cancel</button></div>
 </section>
 
 <section id="review" class="screen">
@@ -199,7 +202,7 @@ async function session(){
   await sleep(600);
   for(let i=0;i<f.slots.length;i++){
     $('which').textContent=`Photo ${i+1} of ${f.slots.length}`;
-    if(mode==='manual'){$('which').textContent=`Photo ${i+1} of ${f.slots.length} · tap the button or the screen`;await waitTap();if(cancelled)return end();$('which').textContent=`Photo ${i+1} of ${f.slots.length}`}
+    if(mode==='manual'){$('which').textContent=`Photo ${i+1} of ${f.slots.length} · tap the circle`;await waitTap();if(cancelled)return end();$('which').textContent=`Photo ${i+1} of ${f.slots.length}`}
     for(let s=timer;s>0;s--){if(cancelled)return end();$('count').textContent=s;beep(880,.12);await sleep(1000)}
     if(cancelled)return end();
     $('count').textContent='';const c=grab();shots.push(c);beep(1500,.25,.12);
