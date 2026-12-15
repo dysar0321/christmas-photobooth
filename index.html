@@ -43,6 +43,7 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #snap::after{content:'';position:absolute;inset:6px;border-radius:50%;background:#fff;transition:transform .12s}
 #snap:active::after{transform:scale(.86)}#snap.on{display:block}
 #home>.bar{position:sticky;bottom:0;z-index:2;margin:0 -4px;padding:16px 4px max(4px,env(safe-area-inset-bottom));background:linear-gradient(rgba(11,42,33,0),var(--green2) 35%)}
+#camPick{font:inherit;font-weight:600;color:var(--ink);background:rgba(255,255,255,.1);border:0;border-radius:999px;padding:12px 36px 12px 18px;min-height:48px;max-width:260px;-webkit-appearance:none;appearance:none}#camPick option{color:#000}
 .seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:4px}
 .seg button{background:transparent;color:var(--ink);min-height:44px;padding:8px 16px}
 .seg button.on{background:var(--ink);color:var(--green2)}
@@ -126,6 +127,8 @@ video.mir{transform:scaleX(-1)}
     <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Camera</span>
     <div class="seg" id="cam"><button data-v="user">Front</button><button data-v="environment">Back</button><button data-v="wide" class="wideBtn">0.5×</button></div></span>
+    <span class="opt" id="devOpt" style="display:none"><span class="lbl" style="margin-left:10px">Webcam</span>
+    <select id="camPick" aria-label="Which camera"></select><span style="margin-left:-34px;pointer-events:none;color:var(--ink)">▾</span></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Flash</span>
     <div class="seg" id="flashSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
     <span class="opt" id="mirrorOpt"><span class="lbl" style="margin-left:10px">Mirror</span>
@@ -211,9 +214,27 @@ document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventD
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
 // Camera: Front (selfie) or Back. Flash: the device's LED light where Safari allows it; otherwise a bright white screen (front camera).
 let cam=['environment','wide'].includes(store.get('cam',''))?store.get('cam'):'user',flashOn=store.get('flash','0')==='1';
-const useMirror=()=>mirror&&cam==='user';
-const paintCam=()=>{$('mirrorOpt').style.display=cam==='user'?'':'none'};
-seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();
+// Webcam: pick an exact camera (laptops with several webcams); "Automatic" follows Front / Back / 0.5×
+let devId=store.get('devId','');
+const camKey=()=>devId||cam;
+const useMirror=()=>mirror&&(devId?true:cam==='user');
+const paintCam=()=>{$('mirrorOpt').style.display=(devId||cam==='user')?'':'none';$('cam').style.opacity=devId?'.45':''};
+function dropStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}}
+async function fillDevs(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.enumerateDevices)return;
+  let vids=[];try{vids=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput')}catch(e){}
+  if(devId&&vids.some(d=>d.deviceId)&&!vids.some(d=>d.deviceId===devId)){devId='';store.set('devId','')}
+  $('devOpt').style.display=vids.length>1||devId?'':'none';
+  const named=vids.some(d=>d.label);
+  $('camPick').innerHTML='<option value="">Automatic</option>'+vids.filter(d=>d.deviceId).map((d,i)=>`<option value="${d.deviceId}">${(d.label||'Camera '+(i+1)).replace(/[<&]/g,'')}</option>`).join('')+(named?'':'<option value="__ask">Show camera names…</option>');
+  $('camPick').value=devId;paintCam();
+}
+$('camPick').addEventListener('change',async e=>{
+  const v=e.target.value;
+  if(v==='__ask'){try{const t=await navigator.mediaDevices.getUserMedia({video:true,audio:false});t.getTracks().forEach(x=>x.stop())}catch(er){err('Allow the camera to see the camera names.')}await fillDevs();return}
+  devId=v;store.set('devId',v);dropStream();paintCam();
+});
+seg('cam',cam,v=>{cam=v;store.set('cam',v);devId='';store.set('devId','');$('camPick').value='';paintCam();dropStream()});paintCam();fillDevs();
 seg('flashSet',flashOn?1:0,v=>{flashOn=v==='1';store.set('flash',v)});
 function torchOK(){try{const t=stream&&stream.getVideoTracks()[0];return !!(t&&t.getCapabilities&&t.getCapabilities().torch)}catch(e){return false}}
 async function torch(on){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]})}catch(e){}}
@@ -243,6 +264,7 @@ async function pickWide(){
 }
 async function camConstraints(){
   const size={width:{ideal:1920},height:{ideal:1440}};
+  if(devId)return{deviceId:{exact:devId},...size};
   if(cam==='wide'){const d=await pickWide();if(d&&d.deviceId)return{deviceId:{exact:d.deviceId},...size}}
   return{facingMode:{ideal:cam==='wide'?'environment':cam},...size};
 }
@@ -253,16 +275,17 @@ async function widest(){
   if(!ok&&!widest.warned){widest.warned=1;err('0.5× isn’t available here, so the normal back camera is used. Cameras found: '+(camNames.join(', ')||'none'))}
 }
 async function camera(){
-  if(stream&&stream.active&&stream.cam===cam)return stream;
+  if(stream&&stream.active&&stream.cam===camKey())return stream;
   if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser can’t use the camera here. Open the booth from its https link in Safari.');
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:await camConstraints()}).catch(e=>{if(cam!=='wide')throw e;return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})});stream.cam=cam;
-  if(cam==='wide'){
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:await camConstraints()}).catch(e=>{if(devId){devId='';store.set('devId','');return navigator.mediaDevices.getUserMedia({audio:false,video:true})}if(cam!=='wide')throw e;return navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:'environment'}}})});stream.cam=camKey();
+  fillDevs();
+  if(cam==='wide'&&!devId){
     // camera names are blank until access is allowed: look again now, and switch to the ultra-wide if it's a different camera
     const d=await pickWide(),cur=stream.getVideoTracks()[0].getSettings().deviceId;
-    if(d&&d.deviceId&&d.deviceId!==cur){try{const s2=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId},width:{ideal:1920},height:{ideal:1440}}});stream.getTracks().forEach(t=>t.stop());stream=s2;stream.cam=cam}catch(e){}}
+    if(d&&d.deviceId&&d.deviceId!==cur){try{const s2=await navigator.mediaDevices.getUserMedia({audio:false,video:{deviceId:{exact:d.deviceId},width:{ideal:1920},height:{ideal:1440}}});stream.getTracks().forEach(t=>t.stop());stream=s2;stream.cam=camKey()}catch(e){}}
     // never a selfie camera in 0.5× (names vary by language): fall back to the back camera
-    if(stream.getVideoTracks()[0].getSettings().facingMode==='user'){try{const s3=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1920},height:{ideal:1440}}});stream.getTracks().forEach(t=>t.stop());stream=s3;stream.cam=cam}catch(e){}}
+    if(stream.getVideoTracks()[0].getSettings().facingMode==='user'){try{const s3=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{exact:'environment'},width:{ideal:1920},height:{ideal:1440}}});stream.getTracks().forEach(t=>t.stop());stream=s3;stream.cam=camKey()}catch(e){}}
     await widest();
   }
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
