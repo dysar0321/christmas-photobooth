@@ -68,6 +68,11 @@ video.mir{transform:scaleX(-1)}
 #review{background:var(--green2);align-items:center;gap:16px}
 #review .wrap{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;width:100%}
 #sheet{max-width:100%;max-height:100%;border-radius:6px;box-shadow:0 20px 50px -20px #000;background:#fff}
+#review .wrap{gap:28px}
+#qr{display:none;flex:none;width:min(300px,34vw);background:#fff;color:#17321f;border-radius:20px;padding:18px;text-align:center;flex-direction:column;align-items:center;gap:8px;box-shadow:0 20px 50px -20px #000}
+#qr.on{display:flex}#qrBox svg,#qrBox img{width:100%;height:auto;display:block}#qrBox:empty{display:none}
+#qr b{font:700 20px/1.2 Georgia,serif}#qr p{margin:0;color:#4b5f54;font-size:14px}#qrRetry{display:none;min-height:44px;padding:8px 20px}#qr.fail #qrRetry{display:inline-block}#qr.fail #qrTitle{display:none}
+@media(max-width:700px){#review{overflow:auto;justify-content:flex-start}#review .wrap{flex:none;flex-direction:column;gap:12px}#review #sheet{max-height:48vh}#qr{width:min(230px,62vw);padding:12px}#qr b{font-size:16px}}
 #msg{min-height:24px;color:var(--gold);font-weight:600;text-align:center}
 #gallery{background:var(--green2)}
 #glist{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;margin:18px 0}
@@ -131,6 +136,8 @@ video.mir{transform:scaleX(-1)}
     <select id="camPick" aria-label="Which camera"></select><span style="margin-left:-34px;pointer-events:none;color:var(--ink)">▾</span></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Flash</span>
     <div class="seg" id="flashSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
+    <span class="opt"><span class="lbl" style="margin-left:10px">QR code</span>
+    <div class="seg" id="qrSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
     <span class="opt" id="mirrorOpt"><span class="lbl" style="margin-left:10px">Mirror</span>
     <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div></span>
     <span class="grow"></span>
@@ -148,7 +155,8 @@ video.mir{transform:scaleX(-1)}
 </section>
 
 <section id="review" class="screen">
-  <div class="wrap"><img id="sheet" alt="Your finished photo sheet"></div>
+  <div class="wrap"><img id="sheet" alt="Your finished photo sheet">
+    <div id="qr"><div id="qrBox"></div><b id="qrTitle">Scan for your photos</b><p id="qrMsg"></p><button class="red" id="qrRetry">Try again</button></div></div>
   <div id="msg"></div>
   <div class="bar" style="justify-content:center">
     <button class="ghost" id="again">Retake</button>
@@ -165,6 +173,7 @@ video.mir{transform:scaleX(-1)}
 
 <div id="err"></div>
 
+<script src="qrcode.js"></script>
 <script>
 {
 const SG=['1st','2nd','3rd','4th','5th','6th','7th','8th','9th','Noche Buena'];
@@ -328,6 +337,48 @@ function end(){running=false;$('count').textContent='';show('home')}
 $('cancel').onclick=()=>{cancelled=true;tapped();if(!running)show('home')};
 $('start').onclick=session;
 
+// ---------- QR code: guests scan to get their photos for 24 hours ----------
+// Uploads go to the booth's online gallery. It needs the booth code, typed once on each device.
+const GALLERY='https://trilogy-photobooth-gallery.vercel.app';
+let qrOn=store.get('qr','0')==='1'&&!!store.get('boothCode',''),qrRun=0,qrLast=null;
+async function api(body){
+  const r=await fetch(GALLERY+'/api/web-upload',{method:'POST',headers:{'Content-Type':'application/json','x-booth-code':store.get('boothCode','')},body:JSON.stringify(body)});
+  if(r.status===401){const e=new Error('code');e.code=1;throw e}
+  if(!r.ok)throw new Error('http '+r.status);return r.json();
+}
+seg('qrSet',qrOn?1:0,async v=>{
+  if(v==='1'){
+    const c=(prompt('Type the booth code (you only need to do this once on this device):',store.get('boothCode',''))||'').trim();
+    const back=()=>{qrOn=false;store.set('qr','0');$('qrSet').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v==='0'))};
+    if(!c)return back();
+    store.set('boothCode',c);
+    try{await api({action:'ping'});qrOn=true;store.set('qr','1')}catch(e){back();err(e.code?'That booth code isn’t right.':'Can’t reach the QR gallery. Check the internet and try again.')}
+  }else{qrOn=false;store.set('qr','0')}
+});
+const toBlob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q));
+async function qrUpload(sheet,photos,event){
+  const run=++qrRun;qrLast=[sheet,photos,event];
+  const box=$('qr');box.className='on';$('qrBox').innerHTML='';$('qrMsg').textContent='Getting your QR code ready…';
+  try{
+    const st=await api({action:'start',count:photos.length,event});
+    const blobs=[sheet,...await Promise.all(photos.map(c=>toBlob(c,.9)))];
+    for(let i=0;i<st.uploads.length;i++){
+      const r=await fetch(st.uploads[i].url,{method:'PUT',headers:{'Content-Type':'image/jpeg','x-upsert':'true'},body:blobs[i]});
+      if(!r.ok)throw new Error('upload '+r.status);
+      if(run!==qrRun)return;
+    }
+    await api({action:'finish',token:st.token});
+    if(run!==qrRun)return;
+    const q=qrcode(0,'M');q.addData(st.url);q.make();$('qrBox').innerHTML=q.createSvgTag({cellSize:6,margin:2,scalable:true});
+    $('qrMsg').textContent='Point your phone camera here. Photos stay online for 24 hours.';
+  }catch(e){
+    if(run!==qrRun)return;
+    box.className='on fail';$('qrMsg').textContent=e.code?'The booth code was changed. Turn QR code off and on to type it again.':'Couldn’t upload. Check the internet, then try again.';
+  }
+}
+$('qrRetry').onclick=()=>{if(qrLast)qrUpload(...qrLast)};
+function qrHide(){qrRun++;$('qr').className=''}
+
 // ---------- compose 4R sheet ----------
 function cover(x,src,dx,dy,dw,dh){
   const sw=src.width,sh=src.height,r=Math.max(dw/sw,dh/sh),w=dw/r,h=dh/r;
@@ -346,6 +397,7 @@ async function compose(f){
   const name=f.night===10?`noche-buena-4R-${stamp()}.jpg`:f.night?`simbang-gabi-night${f.night}-4R-${stamp()}.jpg`:`christmas-eve-4R-${stamp()}.jpg`;lastFile=new File([lastBlob],name,{type:'image/jpeg'});
   $('sheet').src=URL.createObjectURL(lastBlob);$('msg').textContent='';
   show('review');
+  if(qrOn)qrUpload(lastBlob,shots.slice(),f.name);else qrHide();
   try{await dbPut({id:Date.now(),name,blob:lastBlob});$('msg').textContent='Kept in Saved photos. Tap Save to Photos to copy it to your Photos app.';count()}catch(e){$('msg').textContent='Tap Save to Photos so you don’t lose this one.'}
 }
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`}
@@ -359,8 +411,8 @@ async function share(files){
   return true;
 }
 $('save').onclick=async()=>{if(!lastFile)return;if(await share([lastFile]))$('msg').textContent='Saved. Choose “Save Image” in the menu to put it in Photos.'};
-$('again').onclick=()=>session();
-$('done').onclick=()=>show('home');
+$('again').onclick=()=>{qrHide();session()};
+$('done').onclick=()=>{qrHide();show('home')};
 
 // ---------- gallery (IndexedDB) ----------
 let dbp=null;
