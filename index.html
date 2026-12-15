@@ -52,6 +52,7 @@ video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;dis
 video.mir{transform:scaleX(-1)}
 #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 min(38vw,300px)/1 Georgia,serif;color:#fff;text-shadow:0 6px 40px rgba(0,0,0,.6);pointer-events:none}
+#light{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .15s}#light.on{opacity:1}
 #flash{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;transition:opacity .5s}
 #flash.go{opacity:1;transition:none}
 .hud{position:absolute;left:max(16px,env(safe-area-inset-left));right:max(16px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));padding:14px 18px;display:flex;align-items:center;gap:18px;background:rgba(8,28,22,.78);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid rgba(255,255,255,.18);border-radius:22px;box-shadow:0 16px 40px -16px #000}
@@ -99,7 +100,7 @@ video.mir{transform:scaleX(-1)}
 }
 /* phone held sideways: shutter on the right like the Camera app, slim bottom bar */
 @media(max-height:500px) and (orientation:landscape){
-  #home>.bar{grid-template-columns:auto auto auto auto auto auto;justify-content:start}
+  #home>.bar{grid-template-columns:repeat(6,auto);justify-content:start}
   .frames{grid-template-columns:repeat(4,minmax(0,1fr))}
   #start{left:auto;width:220px;right:max(16px,env(safe-area-inset-right))}
   .hud{flex-wrap:nowrap;right:calc(max(10px,env(safe-area-inset-right)) + 110px);padding:8px 12px}
@@ -123,7 +124,11 @@ video.mir{transform:scaleX(-1)}
     <div class="seg" id="mode"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Timer</span>
     <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div></span>
-    <span class="opt"><span class="lbl" style="margin-left:10px">Mirror</span>
+    <span class="opt"><span class="lbl" style="margin-left:10px">Camera</span>
+    <div class="seg" id="cam"><button data-v="user">Front</button><button data-v="environment">Back</button></div></span>
+    <span class="opt"><span class="lbl" style="margin-left:10px">Flash</span>
+    <div class="seg" id="flashSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
+    <span class="opt" id="mirrorOpt"><span class="lbl" style="margin-left:10px">Mirror</span>
     <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div></span>
     <span class="grow"></span>
     <button class="red" id="start">Start ▸</button>
@@ -134,7 +139,7 @@ video.mir{transform:scaleX(-1)}
   <video id="vid" playsinline muted autoplay></video>
   <img id="freeze" alt="">
   <div id="count"></div>
-  <div id="flash"></div>
+  <div id="flash"></div><div id="light"></div>
   <button id="snap" aria-label="Take photo"></button>
   <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button class="ghost" id="cancel">Cancel</button></div>
 </section>
@@ -204,22 +209,39 @@ $('snap').onclick=e=>{e.stopPropagation();tapped()};
 $('vid').addEventListener('click',tapped);$('freeze').addEventListener('click',tapped);
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventDefault();tapped()}});
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
+// Camera: Front (selfie) or Back. Flash: the device's LED light where Safari allows it; otherwise a bright white screen (front camera).
+let cam=store.get('cam','user')==='environment'?'environment':'user',flashOn=store.get('flash','0')==='1';
+const useMirror=()=>mirror&&cam==='user';
+const paintCam=()=>{$('mirrorOpt').style.display=cam==='user'?'':'none'};
+seg('cam',cam,v=>{cam=v;store.set('cam',v);paintCam();if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}});paintCam();
+seg('flashSet',flashOn?1:0,v=>{flashOn=v==='1';store.set('flash',v)});
+function torchOK(){try{const t=stream&&stream.getVideoTracks()[0];return !!(t&&t.getCapabilities&&t.getCapabilities().torch)}catch(e){return false}}
+async function torch(on){try{await stream.getVideoTracks()[0].applyConstraints({advanced:[{torch:on}]})}catch(e){}}
+// before a shot: light up; returns a function that turns the light off again
+async function flashUp(){
+  if(!flashOn)return()=>{};
+  if(torchOK()){await torch(true);await sleep(450);return()=>torch(false)}
+  if(cam==='user'){const l=$('light');l.classList.add('on');await sleep(350);return()=>l.classList.remove('on')}
+  if(!flashUp.warned){flashUp.warned=1;err('This device’s flash can’t be used from the browser, so photos are taken without it.')}
+  return()=>{};
+}
 
 // ---------- sound ----------
 function beep(f,d,vol){if(!actx)return;try{const o=actx.createOscillator(),g=actx.createGain();o.frequency.value=f;g.gain.value=vol||0.08;o.connect(g);g.connect(actx.destination);o.start();g.gain.exponentialRampToValueAtTime(0.0001,actx.currentTime+d);o.stop(actx.currentTime+d)}catch(e){}}
 
 // ---------- camera ----------
 async function camera(){
-  if(stream&&stream.active)return stream;
+  if(stream&&stream.active&&stream.cam===cam)return stream;
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null}
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error('This browser can’t use the camera here. Open the booth from its https link in Safari.');
-  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:'user',width:{ideal:1920},height:{ideal:1440}}});
+  stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{facingMode:{ideal:cam},width:{ideal:1920},height:{ideal:1440}}});stream.cam=cam;
   const v=$('vid');v.srcObject=stream;await v.play().catch(()=>{});
   for(let i=0;i<50&&!v.videoWidth;i++)await sleep(100);
   return stream;
 }
 function grab(){
   const v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
-  const x=c.getContext('2d');if(mirror){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);return c;
+  const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);return c;
 }
 
 // ---------- session ----------
@@ -231,7 +253,7 @@ async function session(){
   if(actx&&actx.state==='suspended')actx.resume();
   try{await camera()}catch(e){running=false;show('home');err(e.name==='NotAllowedError'?'Camera access is off. Allow the camera for this site in Settings › Safari › Camera (or tap aA › Website Settings).':(e.message||'Camera not available.'));return}
   try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}
-  const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',mirror);
+  const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',useMirror());
   for(let i=0;i<f.slots.length;i++){const d=document.createElement('div');d.className='slot'+(i?'':' next');d.textContent=i+1;$('thumbs').appendChild(d)}
   show('shoot');$('freeze').style.display='none';
   await sleep(600);
@@ -240,7 +262,7 @@ async function session(){
     if(mode==='manual'){$('which').textContent=`Photo ${i+1} of ${f.slots.length} · tap the circle`;await waitTap();if(cancelled)return end();$('which').textContent=`Photo ${i+1} of ${f.slots.length}`}
     for(let s=timer;s>0;s--){if(cancelled)return end();$('count').textContent=s;beep(880,.12);await sleep(1000)}
     if(cancelled)return end();
-    $('count').textContent='';const c=grab();shots.push(c);beep(1500,.25,.12);
+    $('count').textContent='';const off=await flashUp();if(cancelled){off();return end()}const c=grab();off();shots.push(c);beep(1500,.25,.12);
     const fl=$('flash');fl.classList.add('go');requestAnimationFrame(()=>requestAnimationFrame(()=>fl.classList.remove('go')));
     const url=c.toDataURL('image/jpeg',.6);$('freeze').src=url;$('freeze').style.display='block';$('freeze').style.transform='none';
     const sl=$('thumbs').children,t=new Image();t.src=url;sl[i].textContent='';sl[i].appendChild(t);sl[i].className='slot done';if(sl[i+1])sl[i+1].classList.add('next');
