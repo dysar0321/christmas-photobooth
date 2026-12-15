@@ -73,6 +73,41 @@ video.mir{transform:scaleX(-1)}
 .gi .acts{display:flex;gap:6px;margin-top:6px}.gi .acts button{flex:1;min-height:44px;padding:6px 8px;font-size:14px}
 .empty{color:var(--mute);grid-column:1/-1;text-align:center;padding:40px}
 #err{position:fixed;left:50%;top:max(20px,env(safe-area-inset-top));transform:translateX(-50%);background:var(--red);color:#fff;padding:12px 20px;border-radius:14px;max-width:90vw;display:none;z-index:9;font-weight:600}
+.opt{display:inline-flex;align-items:center;gap:8px}
+/* phones: settings on top, frames scroll, big Start fixed at the bottom; compact camera screen */
+@media(max-width:700px),(max-height:500px){
+  #home{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  #home>.top{order:-2}
+  #home>.bar{order:-1;position:static;margin:16px 0 0;padding:0;background:none;display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}
+  #home>.bar .opt{display:contents}
+  #home>.bar .lbl{margin:0!important;font-size:14px}
+  #home>.bar .seg{justify-self:start}
+  #home>.bar .seg button{min-height:40px;padding:6px 14px;font-size:15px}
+  #home>.bar .grow{display:none}
+  #start{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:5;min-height:60px;font-size:20px;box-shadow:0 10px 30px -8px #000}
+  .frames{margin:18px 0;gap:12px}
+  .fr{padding:10px;border-radius:14px}.fr b{font-size:14px;text-align:center}.fr small{font-size:12px;text-align:center}
+  h1{font-size:28px}
+  .hud{left:10px;right:10px;bottom:max(10px,env(safe-area-inset-bottom));flex-wrap:wrap;gap:8px 10px;padding:10px 12px;border-radius:18px}
+  .hud .grow{display:none}
+  #which{flex:1;font-size:16px;white-space:normal}
+  #cancel{min-height:38px;padding:6px 16px;font-size:15px}
+  #thumbs{order:3;width:100%;justify-content:center;gap:8px;padding:2px;overflow:visible}
+  #thumbs .slot{height:54px;font-size:18px;border-radius:8px;flex:0 1 auto}
+  #snap{width:80px;height:80px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 140px)}
+  #count{font-size:min(45vw,220px)}
+}
+/* phone held sideways: shutter on the right like the Camera app, slim bottom bar */
+@media(max-height:500px) and (orientation:landscape){
+  #home>.bar{grid-template-columns:auto auto auto auto auto auto;justify-content:start}
+  .frames{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #start{left:auto;width:220px;right:max(16px,env(safe-area-inset-right))}
+  .hud{flex-wrap:nowrap;right:calc(max(10px,env(safe-area-inset-right)) + 110px);padding:8px 12px}
+  #thumbs{order:0;width:auto;justify-content:flex-start}
+  #thumbs .slot{height:46px}
+  #which{flex:0 1 auto}
+  #snap{left:auto;right:max(18px,env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%)}
+}
 </style>
 </head>
 <body>
@@ -84,12 +119,12 @@ video.mir{transform:scaleX(-1)}
   </div>
   <div class="frames" id="frames"></div>
   <div class="bar">
-    <span class="lbl">Mode</span>
-    <div class="seg" id="mode"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></div>
-    <span class="lbl" style="margin-left:10px">Timer</span>
-    <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div>
-    <span class="lbl" style="margin-left:10px">Mirror</span>
-    <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div>
+    <span class="opt"><span class="lbl">Mode</span>
+    <div class="seg" id="mode"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></div></span>
+    <span class="opt"><span class="lbl" style="margin-left:10px">Timer</span>
+    <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div></span>
+    <span class="opt"><span class="lbl" style="margin-left:10px">Mirror</span>
+    <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div></span>
     <span class="grow"></span>
     <button class="red" id="start">Start ▸</button>
   </div>
