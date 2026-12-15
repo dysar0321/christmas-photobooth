@@ -38,6 +38,8 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 .fr b{font-size:16px}.fr small{color:var(--mute);font-weight:500}
 .bar{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .bar .grow{flex:1}
+#timer .t0{display:none}#timer.man .t0{display:inline-block}
+#snap{display:none;white-space:nowrap;flex:none;background:var(--red);color:#fff;font-size:22px;padding:16px 34px;min-height:64px}#snap.on{display:inline-block}
 #home>.bar{position:sticky;bottom:0;z-index:2;margin:0 -4px;padding:16px 4px max(4px,env(safe-area-inset-bottom));background:linear-gradient(rgba(11,42,33,0),var(--green2) 35%)}
 .seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:4px}
 .seg button{background:transparent;color:var(--ink);min-height:44px;padding:8px 16px}
@@ -80,8 +82,10 @@ video.mir{transform:scaleX(-1)}
   </div>
   <div class="frames" id="frames"></div>
   <div class="bar">
-    <span class="lbl">Timer</span>
-    <div class="seg" id="timer"><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div>
+    <span class="lbl">Mode</span>
+    <div class="seg" id="mode"><button data-v="auto">Auto</button><button data-v="manual">Manual</button></div>
+    <span class="lbl" style="margin-left:10px">Timer</span>
+    <div class="seg" id="timer"><button data-v="0" class="t0">Off</button><button data-v="3">3s</button><button data-v="5">5s</button><button data-v="10">10s</button></div>
     <span class="lbl" style="margin-left:10px">Mirror</span>
     <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div>
     <span class="grow"></span>
@@ -94,7 +98,7 @@ video.mir{transform:scaleX(-1)}
   <img id="freeze" alt="">
   <div id="count"></div>
   <div id="flash"></div>
-  <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button class="ghost" id="cancel">Cancel</button></div>
+  <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button id="snap">📸 Take photo</button><button class="ghost" id="cancel">Cancel</button></div>
 </section>
 
 <section id="review" class="screen">
@@ -149,7 +153,18 @@ function renderFrames(){
 }
 $('frames').addEventListener('click',e=>{const b=e.target.closest('.fr');if(!b)return;sel=b.dataset.id;store.set('frame',sel);store.set('frameDay',dayKey);renderFrames()});
 function seg(id,val,on){const el=$(id);const paint=v=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));paint(val);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;paint(b.dataset.v);on(b.dataset.v)})}
-seg('timer',timer,v=>{timer=+v;store.set('timer',v)});
+// Auto: the booth takes every photo in a row. Manual: guests tap "Take photo" (or the screen) for each one.
+let mode=store.get('mode','auto')==='manual'?'manual':'auto';
+if(mode==='auto'&&timer===0)timer=5;
+const paintTimer=()=>{$('timer').classList.toggle('man',mode==='manual');$('timer').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===String(timer)))};
+seg('mode',mode,v=>{mode=v;store.set('mode',v);if(mode==='auto'&&timer===0){timer=5;store.set('timer','5')}paintTimer()});
+seg('timer',timer,v=>{timer=+v;store.set('timer',v)});paintTimer();
+let tapWait=null;
+function waitTap(){$('snap').classList.add('on');return new Promise(r=>{tapWait=r})}
+function tapped(){if(!tapWait)return;const r=tapWait;tapWait=null;$('snap').classList.remove('on');r()}
+$('snap').onclick=e=>{e.stopPropagation();tapped()};
+$('vid').addEventListener('click',tapped);$('freeze').addEventListener('click',tapped);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventDefault();tapped()}});
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
 
 // ---------- sound ----------
@@ -184,6 +199,7 @@ async function session(){
   await sleep(600);
   for(let i=0;i<f.slots.length;i++){
     $('which').textContent=`Photo ${i+1} of ${f.slots.length}`;
+    if(mode==='manual'){$('which').textContent=`Photo ${i+1} of ${f.slots.length} · tap the button or the screen`;await waitTap();if(cancelled)return end();$('which').textContent=`Photo ${i+1} of ${f.slots.length}`}
     for(let s=timer;s>0;s--){if(cancelled)return end();$('count').textContent=s;beep(880,.12);await sleep(1000)}
     if(cancelled)return end();
     $('count').textContent='';const c=grab();shots.push(c);beep(1500,.25,.12);
@@ -196,7 +212,7 @@ async function session(){
   await compose(f);running=false;
 }
 function end(){running=false;$('count').textContent='';show('home')}
-$('cancel').onclick=()=>{cancelled=true;if(!running)show('home')};
+$('cancel').onclick=()=>{cancelled=true;tapped();if(!running)show('home')};
 $('start').onclick=session;
 
 // ---------- compose 4R sheet ----------
