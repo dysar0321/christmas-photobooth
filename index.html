@@ -210,7 +210,7 @@ const loadImg=src=>new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(
 
 // ---------- frames picker ----------
 function renderFrames(){
-  $('frames').innerHTML=FRAMES.map(f=>`<button class="fr${f.id===sel?' sel':''}${f.id===tonight?' tn':''}" data-id="${f.id}">${f.id===tonight?'<i class="tag">Tonight</i>':''}<span class="pv"><img src="frames/${f.id}.png?v=5" alt=""></span><b>${f.name}</b><small>${f.kind}</small></button>`).join('');
+  $('frames').innerHTML=FRAMES.map(f=>`<button class="fr${f.id===sel?' sel':''}${f.id===tonight?' tn':''}" data-id="${f.id}">${f.id===tonight?'<i class="tag">Tonight</i>':''}<span class="pv"><img src="frames/${f.id}.png?v=6" alt=""></span><b>${f.name}</b><small>${f.kind}</small></button>`).join('');
 }
 $('frames').addEventListener('click',e=>{const b=e.target.closest('.fr');if(!b)return;sel=b.dataset.id;store.set('frame',sel);store.set('frameDay',dayKey);renderFrames()});
 function seg(id,val,on){const el=$(id);const paint=v=>el.querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===String(v)));paint(val);el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;paint(b.dataset.v);on(b.dataset.v)})}
@@ -411,7 +411,7 @@ function cover(x,src,dx,dy,dw,dh){
   x.drawImage(src,(sw-w)/2,(sh-h)/2,w,h,dx,dy,dw,dh);
 }
 async function compose(f){
-  const fr=imgs[f.id]||(imgs[f.id]=await loadImg(`frames/${f.id}.png?v=5`));
+  const fr=imgs[f.id]||(imgs[f.id]=await loadImg(`frames/${f.id}.png?v=6`));
   const fc=document.createElement('canvas');fc.width=f.w;fc.height=f.h;const fx=fc.getContext('2d');
   fx.fillStyle='#fff';fx.fillRect(0,0,f.w,f.h);
   f.slots.forEach((s,i)=>cover(fx,shots[i],s[0]*f.w,s[1]*f.h,s[2]*f.w,s[3]*f.h));
@@ -464,7 +464,7 @@ $('back').onclick=()=>{count();show('home')};
 
 renderFrames();count();
 {const b=document.querySelector('.fr.sel');if(b&&b.scrollIntoView)setTimeout(()=>b.scrollIntoView({block:'center'}),50)}
-FRAMES.forEach(f=>loadImg(`frames/${f.id}.png?v=5`).then(i=>imgs[f.id]=i).catch(()=>{}));
+FRAMES.forEach(f=>loadImg(`frames/${f.id}.png?v=6`).then(i=>imgs[f.id]=i).catch(()=>{}));
 try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist()}catch(e){}
 if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&running){cancelled=true;tapped()}});
