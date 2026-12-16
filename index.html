@@ -52,7 +52,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 video{position:absolute;top:0;left:0;width:100%;height:100%;object-fit:cover;display:block}
 video.mir{transform:scaleX(-1)}
 /* live preview of the Warm Vivid filter (saved photos get the exact pixel version) */
-video.warm{filter:contrast(1.08) saturate(1.3) sepia(.1) brightness(1.03)}
+video.f-warm{filter:contrast(1.08) saturate(1.3) sepia(.1) brightness(1.03)}
+video.f-bw{filter:grayscale(1) contrast(1.15) brightness(1.03)}
+video.f-glow{filter:brightness(1.1) contrast(.92) saturate(1.05) sepia(.08) hue-rotate(-8deg)}
+video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
 #freeze{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:none}
 #count{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font:800 min(38vw,300px)/1 Georgia,serif;color:#fff;text-shadow:0 6px 40px rgba(0,0,0,.6);pointer-events:none}
 #light{position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:4;transition:opacity .15s}#light.on{opacity:1}
@@ -141,7 +144,7 @@ video.warm{filter:contrast(1.08) saturate(1.3) sepia(.1) brightness(1.03)}
     <span class="opt"><span class="lbl" style="margin-left:10px">QR code</span>
     <div class="seg" id="qrSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Filter</span>
-    <div class="seg" id="warmSet"><button data-v="0">Off</button><button data-v="1">Warm Vivid</button></div></span>
+    <div class="seg" id="warmSet"><button data-v="0">Off</button><button data-v="warm">Warm Vivid</button><button data-v="bw">B&amp;W</button><button data-v="glow">Soft Glow</button><button data-v="retro">Retro Film</button></div></span>
     <span class="opt" id="mirrorOpt"><span class="lbl" style="margin-left:10px">Mirror</span>
     <div class="seg" id="mirror"><button data-v="1">On</button><button data-v="0">Off</button></div></span>
     <span class="grow"></span>
@@ -228,8 +231,9 @@ $('vid').addEventListener('click',tapped);$('freeze').addEventListener('click',t
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventDefault();tapped()}});
 seg('mirror',mirror?1:0,v=>{mirror=v==='1';store.set('mirror',v)});
 // Camera: Front (selfie) or Back. Flash: the device's LED light where Safari allows it; otherwise a bright white screen (front camera).
-let warm=store.get('warm','1')==='1';
-seg('warmSet',warm?1:0,v=>{warm=v==='1';store.set('warm',v)});
+const FILTERS=['0','warm','bw','glow','retro'];
+let flt=store.get('filter',store.get('warm','1')==='0'?'0':'warm');if(!FILTERS.includes(flt))flt='warm';
+seg('warmSet',flt,v=>{flt=v;store.set('filter',v)});
 let cam=['environment','wide'].includes(store.get('cam',''))?store.get('cam'):'user',flashOn=store.get('flash','0')==='1';
 // Webcam: pick an exact camera (laptops with several webcams); "Automatic" follows Front / Back / 0.5×
 let devId=store.get('devId','');
@@ -311,21 +315,27 @@ async function camera(){
 }
 function grab(){
   const v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
-  const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);if(warm){x.setTransform(1,0,0,1,0,0);warmVivid(c)}return c;
+  const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);if(flt!=='0'){x.setTransform(1,0,0,1,0,0);applyFilter(c,flt)}return c;
 }
-// Warm Vivid filter (the "Warm Vivid" look): a little more contrast, richer colour,
-// warmer tones. Pixel maths on the captured photo, so it looks the same in every browser.
-function warmVivid(canvas) {
+// Photo filters. Pixel maths on the captured photo, so it looks the same in every browser
+// (the live camera view uses a close CSS version: video.f-<name>).
+//   warm  = Warm Vivid: a little more contrast, richer colour, warmer tones
+//   bw    = Black & White: classic mono with a bit more contrast
+//   glow  = Soft Glow: brighter, softer contrast, lifted shadows, slight rosy tint
+//   retro = Retro Film: faded blacks, warm cast, muted colour, fine grain
+const LOOKS={warm:{C:1.08,S:1.3,R:18,G:8,B:-12},bw:{C:1.15,S:0,R:4,G:4,B:4},glow:{C:.9,S:1.05,R:14,G:6,B:8,lift:22},retro:{C:.88,S:.8,R:16,G:6,B:-14,lift:28,grain:14}};
+function applyFilter(canvas,name) {
+  const L = LOOKS[name]; if (!L) return canvas;
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
-  const d = img.data;
-  const C = 1.08, S = 1.3, R = 18, G = 8, B = -12;
+  const d = img.data, lift = L.lift || 0, k = (255 - lift) / 255, gr = L.grain || 0;
   for (let i = 0; i < d.length; i += 4) {
-    let r = (d[i] - 128) * C + 128, g = (d[i + 1] - 128) * C + 128, b = (d[i + 2] - 128) * C + 128;
+    let r = (d[i] - 128) * L.C + 128, g = (d[i + 1] - 128) * L.C + 128, b = (d[i + 2] - 128) * L.C + 128;
     const l = 0.299 * r + 0.587 * g + 0.114 * b;
-    d[i] = l + (r - l) * S + R;
-    d[i + 1] = l + (g - l) * S + G;
-    d[i + 2] = l + (b - l) * S + B;
+    const n = gr ? (Math.random() - 0.5) * gr : 0;
+    d[i] = lift + (l + (r - l) * L.S + L.R + n) * k;
+    d[i + 1] = lift + (l + (g - l) * L.S + L.G + n) * k;
+    d[i + 2] = lift + (l + (b - l) * L.S + L.B + n) * k;
   }
   ctx.putImageData(img, 0, 0);
   return canvas;
@@ -341,7 +351,7 @@ async function session(){
   if(actx&&actx.state==='suspended')actx.resume();
   try{await camera()}catch(e){running=false;show('home');err(e.name==='NotAllowedError'?'Camera access is off. Allow the camera for this site in Settings › Safari › Camera (or tap aA › Website Settings).':(e.message||'Camera not available.'));return}
   try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}
-  const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',useMirror());$('vid').classList.toggle('warm',warm);
+  const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',useMirror());FILTERS.forEach(n=>$('vid').classList.toggle('f-'+n,n===flt));
   for(let i=0;i<f.slots.length;i++){const d=document.createElement('div');d.className='slot'+(i?'':' next');d.textContent=i+1;$('thumbs').appendChild(d)}
   show('shoot');$('freeze').style.display='none';
   await sleep(600);
