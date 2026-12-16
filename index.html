@@ -78,6 +78,9 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
 #qr.on{display:flex}#qrBox svg,#qrBox img{width:100%;height:auto;display:block}#qrBox:empty{display:none}
 #qr b{font:700 20px/1.2 Georgia,serif}#qr p{margin:0;color:#4b5f54;font-size:14px}#qrRetry{display:none;min-height:44px;padding:8px 20px}#qr.fail #qrRetry{display:inline-block}#qr.fail #qrTitle{display:none}
 @media(max-width:700px){#review{overflow:auto;justify-content:flex-start}#review .wrap{flex:none;flex-direction:column;gap:12px}#review #sheet{max-height:48vh}#qr{width:min(230px,62vw);padding:12px}#qr b{font-size:16px}}
+#lookBar{flex:none;display:flex;align-items:center;gap:14px}#lookBar>div{display:flex;flex-direction:column;align-items:center;gap:4px;min-width:170px}#lookBar b{font-size:19px;color:var(--gold)}#lookBar small{color:var(--mute);font-size:13px}#lookBar button{min-height:44px;width:44px;padding:0;font-size:26px;line-height:1}
+#lookDots{display:flex;gap:6px}#lookDots i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.3)}#lookDots i.on{background:var(--gold)}
+#sheet{touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab}
 #msg{min-height:24px;color:var(--gold);font-weight:600;text-align:center}
 #gallery{background:var(--green2)}
 #glist{flex:1;overflow:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;align-content:start;margin:18px 0}
@@ -164,6 +167,7 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
 <section id="review" class="screen">
   <div class="wrap"><img id="sheet" alt="Your finished photo sheet">
     <div id="qr"><div id="qrBox"></div><b id="qrTitle">Scan for your photos</b><p id="qrMsg"></p><button class="red" id="qrRetry">Try again</button></div></div>
+  <div id="lookBar"><button class="ghost" id="lookPrev" aria-label="Previous filter">‹</button><div><b id="lookName"></b><span id="lookDots"></span><small>Swipe the photo for filters</small></div><button class="ghost" id="lookNext" aria-label="Next filter">›</button></div>
   <div id="msg"></div>
   <div class="bar" style="justify-content:center">
     <button class="ghost" id="again">Retake</button>
@@ -315,7 +319,7 @@ async function camera(){
 }
 function grab(){
   const v=$('vid'),c=document.createElement('canvas');c.width=v.videoWidth;c.height=v.videoHeight;
-  const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);if(flt!=='0'){x.setTransform(1,0,0,1,0,0);applyFilter(c,flt)}return c;
+  const x=c.getContext('2d');if(useMirror()){x.translate(c.width,0);x.scale(-1,1)}x.drawImage(v,0,0);return c;
 }
 // Photo filters. Pixel maths on the captured photo, so it looks the same in every browser
 // (the live camera view uses a close CSS version: video.f-<name>).
@@ -351,7 +355,7 @@ async function session(){
   if(actx&&actx.state==='suspended')actx.resume();
   try{await camera()}catch(e){running=false;show('home');err(e.name==='NotAllowedError'?'Camera access is off. Allow the camera for this site in Settings › Safari › Camera (or tap aA › Website Settings).':(e.message||'Camera not available.'));return}
   try{if(navigator.wakeLock)await navigator.wakeLock.request('screen')}catch(e){}
-  const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',useMirror());FILTERS.forEach(n=>$('vid').classList.toggle('f-'+n,n===flt));
+  look=flt;const f=FRAMES.find(x=>x.id===sel);$('vid').classList.toggle('mir',useMirror());FILTERS.forEach(n=>$('vid').classList.toggle('f-'+n,n===flt));
   for(let i=0;i<f.slots.length;i++){const d=document.createElement('div');d.className='slot'+(i?'':' next');d.textContent=i+1;$('thumbs').appendChild(d)}
   show('shoot');$('freeze').style.display='none';
   await sleep(600);
@@ -362,7 +366,7 @@ async function session(){
     if(cancelled)return end();
     $('count').textContent='';const off=await flashUp();if(cancelled){off();return end()}const c=grab();off();shots.push(c);beep(1500,.25,.12);
     const fl=$('flash');fl.classList.add('go');requestAnimationFrame(()=>requestAnimationFrame(()=>fl.classList.remove('go')));
-    const url=c.toDataURL('image/jpeg',.6);$('freeze').src=url;$('freeze').style.display='block';$('freeze').style.transform='none';
+    const url=withLook(c,flt).toDataURL('image/jpeg',.6);$('freeze').src=url;$('freeze').style.display='block';$('freeze').style.transform='none';
     const sl=$('thumbs').children,t=new Image();t.src=url;sl[i].textContent='';sl[i].appendChild(t);sl[i].className='slot done';if(sl[i+1])sl[i+1].classList.add('next');
     await sleep(1500);$('freeze').style.display='none';
   }
@@ -420,21 +424,74 @@ function cover(x,src,dx,dy,dw,dh){
   const sw=src.width,sh=src.height,r=Math.max(dw/sw,dh/sh),w=dw/r,h=dh/r;
   x.drawImage(src,(sw-w)/2,(sh-h)/2,w,h,dx,dy,dw,dh);
 }
-async function compose(f){
+// Filter after shooting: shots[] are the untouched photos. On the review screen guests swipe
+// the sheet left/right (or tap ‹ ›, or use the arrow keys) to change the filter; it starts on the
+// home-screen filter. All looks are pre-rendered in the background so swipes feel instant.
+// Saved photos and the QR code use the look the guest stops on (QR waits until they stop swiping).
+const LOOK_ORDER=['0','warm','bw','glow','retro'],LOOK_NAME={'0':'No filter',warm:'Warm Vivid',bw:'B&W',glow:'Soft Glow',retro:'Retro Film'};
+let look='warm',sheets={},curF=null,lastId=0,settleT=0;
+function withLook(c,n){if(n==='0'||!LOOKS[n])return c;const o=document.createElement('canvas');o.width=c.width;o.height=c.height;o.getContext('2d').drawImage(c,0,0);return applyFilter(o,n)}
+function paintLook(){
+  $('lookName').textContent=LOOK_NAME[look]||'';
+  $('lookDots').innerHTML=LOOK_ORDER.map(n=>`<i${n===look?' class="on"':''}></i>`).join('');
+}
+async function buildSheet(f,n,set){
+  if(set[n])return set[n];
   const fr=imgs[f.id]||(imgs[f.id]=await loadImg(`frames/${f.id}.png?v=6`));
   const fc=document.createElement('canvas');fc.width=f.w;fc.height=f.h;const fx=fc.getContext('2d');
   fx.fillStyle='#fff';fx.fillRect(0,0,f.w,f.h);
-  f.slots.forEach((s,i)=>cover(fx,shots[i],s[0]*f.w,s[1]*f.h,s[2]*f.w,s[3]*f.h));
+  f.slots.forEach((s,i)=>cover(fx,withLook(shots[i],n),s[0]*f.w,s[1]*f.h,s[2]*f.w,s[3]*f.h));
   fx.drawImage(fr,0,0,f.w,f.h);
   const sh=document.createElement('canvas');sh.width=2400;sh.height=3600;const sx=sh.getContext('2d');
   sx.fillStyle='#fff';sx.fillRect(0,0,2400,3600);
   if(f.strip){sx.drawImage(fc,0,0,1200,3600);sx.drawImage(fc,1200,0,1200,3600)}else sx.drawImage(fc,0,0,2400,3600);
-  lastBlob=await new Promise(r=>sh.toBlob(r,'image/jpeg',.92));
-  const name=f.night===10?`noche-buena-4R-${stamp()}.jpg`:f.night?`simbang-gabi-night${f.night}-4R-${stamp()}.jpg`:`christmas-eve-4R-${stamp()}.jpg`;lastFile=new File([lastBlob],name,{type:'image/jpeg'});
-  $('sheet').src=URL.createObjectURL(lastBlob);$('msg').textContent='';
-  show('review');
-  if(qrOn)qrUpload(lastBlob,shots.slice(),f.name);else qrHide();
-  try{await dbPut({id:Date.now(),name,blob:lastBlob});$('msg').textContent='Kept in Saved photos. Tap Save to Photos to copy it to your Photos app.';count()}catch(e){$('msg').textContent='Tap Save to Photos so you don’t lose this one.'}
+  const blob=await new Promise(r=>sh.toBlob(r,'image/jpeg',.92));
+  return set[n]={blob,url:URL.createObjectURL(blob)};
+}
+function sheetName(f){return f.night===10?`noche-buena-4R-${stamp()}.jpg`:f.night?`simbang-gabi-night${f.night}-4R-${stamp()}.jpg`:`${f.id}-4R-${stamp()}.jpg`}
+// The look on screen is saved right away (one saved photo per group, replaced as they swipe).
+// The QR code is made once they stop swiping for a moment, so it has the filter they picked.
+async function settle(now){
+  clearTimeout(settleT);const n=look,set=sheets,f=curF;if(!set[n])return;
+  lastBlob=set[n].blob;const name=sheetName(f);lastFile=new File([lastBlob],name,{type:'image/jpeg'});
+  if(qrOn){qrHide();$('qr').className='on';$('qrBox').innerHTML='';$('qrMsg').textContent='Getting your QR code ready…';
+    settleT=setTimeout(()=>{if(set===sheets&&look===n)qrUpload(set[n].blob,shots.map(c=>withLook(c,n)),f.name)},now?300:2500)}
+  else qrHide();
+  if(!lastId)lastId=Date.now();
+  try{await dbPut({id:lastId,name,blob:set[n].blob});$('msg').textContent='Kept in Saved photos. Tap Save to Photos to copy it to your Photos app.';count()}catch(e){$('msg').textContent='Tap Save to Photos so you don’t lose this one.'}
+}
+async function compose(f){
+  curF=f;lastId=0;Object.values(sheets).forEach(x=>URL.revokeObjectURL(x.url));const set=sheets={};
+  const first=await buildSheet(f,look,set);
+  const sh=$('sheet');sh.style.transition='none';sh.style.transform='';sh.style.opacity='';sh.src=first.url;
+  $('msg').textContent='';paintLook();show('review');
+  settle(true);
+  (async()=>{for(const n of LOOK_ORDER){await sleep(60);if(set!==sheets)return;try{await buildSheet(f,n,set)}catch(e){return}}})(); // pre-render the other looks in the background
+}
+let stepBusy=false;
+async function step(d){
+  if(running||!curF||stepBusy)return;stepBusy=true;
+  const set=sheets,i=LOOK_ORDER.indexOf(look),n=LOOK_ORDER[(i+d+LOOK_ORDER.length)%LOOK_ORDER.length],sh=$('sheet');
+  look=n;paintLook();
+  sh.style.transition='transform .16s ease-in,opacity .16s';sh.style.transform=`translateX(${-d*35}%)`;sh.style.opacity='0';
+  const [x]=await Promise.all([buildSheet(curF,n,set),sleep(160)]);
+  if(set===sheets){
+    sh.style.transition='none';sh.style.transform=`translateX(${d*35}%)`;sh.src=x.url;
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    sh.style.transition='transform .2s ease-out,opacity .2s';sh.style.transform='';sh.style.opacity='';
+    settle();
+  }
+  stepBusy=false;
+}
+{ // swipe on the sheet
+  const sh=$('sheet');let sx=null,dx=0;
+  sh.addEventListener('pointerdown',e=>{if(stepBusy)return;sx=e.clientX;dx=0;try{sh.setPointerCapture(e.pointerId)}catch(_){}sh.style.transition='none'});
+  sh.addEventListener('pointermove',e=>{if(sx===null)return;dx=e.clientX-sx;sh.style.transform=`translateX(${dx}px)`});
+  const up=()=>{if(sx===null)return;sx=null;if(Math.abs(dx)>45)step(dx<0?1:-1);else{sh.style.transition='transform .2s';sh.style.transform=''}};
+  sh.addEventListener('pointerup',up);sh.addEventListener('pointercancel',up);
+  sh.addEventListener('dragstart',e=>e.preventDefault());
+  $('lookPrev').onclick=()=>step(-1);$('lookNext').onclick=()=>step(1);
+  document.addEventListener('keydown',e=>{if(!$('review').classList.contains('on'))return;if(e.key==='ArrowRight')step(1);if(e.key==='ArrowLeft')step(-1)});
 }
 function stamp(){const d=new Date(),p=n=>String(n).padStart(2,'0');return `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`}
 
@@ -447,8 +504,8 @@ async function share(files){
   return true;
 }
 $('save').onclick=async()=>{if(!lastFile)return;if(await share([lastFile]))$('msg').textContent='Saved. Choose “Save Image” in the menu to put it in Photos.'};
-$('again').onclick=()=>{qrHide();session()};
-$('done').onclick=()=>{qrHide();show('home')};
+$('again').onclick=()=>{clearTimeout(settleT);qrHide();session()};
+$('done').onclick=()=>{clearTimeout(settleT);qrHide();show('home')};
 
 // ---------- gallery (IndexedDB) ----------
 let dbp=null;
