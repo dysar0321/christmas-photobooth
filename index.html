@@ -183,6 +183,7 @@ video.warm{filter:contrast(1.08) saturate(1.3) sepia(.1) brightness(1.03)}
 const SG=['1st','2nd','3rd','4th','5th','6th','7th','8th','9th','Noche Buena'];
 const SG_SLOTS=[[0.0583,0.1028,0.4229,0.3111],[0.5188,0.1028,0.4229,0.3111],[0.0583,0.4361,0.4229,0.3111],[0.5188,0.4361,0.4229,0.3111]];
 const FRAMES=[
+ {id:'doom-night',name:'Doom Night',kind:'4 photos · 4R · movie night',strip:false,w:2400,h:3600,slots:[[0.0625,0.1306,0.4125,0.3583],[0.525,0.1306,0.4125,0.3583],[0.0625,0.5167,0.4125,0.3583],[0.525,0.5167,0.4125,0.3583]]},
  ...SG.map((o,i)=>({id:`simbang-gabi-${i+1}`,name:i===9?'Noche Buena':`Simbang Gabi · ${o} Night`,kind:`4 photos · 4R · Dec ${15+i}`,night:i+1,strip:false,w:2400,h:3600,slots:SG_SLOTS})),
  {id:'cranberry',name:'Cranberry',kind:'3 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.0367,0.88,0.245],[0.06,0.2933,0.88,0.2467],[0.06,0.5517,0.88,0.245]]},
  {id:'evergreen',name:'Evergreen',kind:'4 photos · strip',strip:true,w:1200,h:3600,slots:[[0.06,0.05,0.88,0.19],[0.06,0.2483,0.88,0.19],[0.06,0.4467,0.88,0.19],[0.06,0.645,0.88,0.19]]},
