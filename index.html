@@ -96,7 +96,9 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
   #home>.bar{order:-1;position:static;margin:16px 0 0;padding:0;background:none;display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center}
   #home>.bar .opt{display:contents}
   #home>.bar .lbl{margin:0!important;font-size:14px}
-  #home>.bar .seg{justify-self:start}
+  #home>.bar .seg{justify-self:start;flex-wrap:wrap;max-width:100%;border-radius:22px}
+  #home>.bar .seg button{white-space:nowrap}
+  #home>.bar .pick select{max-width:100%}
   #home>.bar .seg button{min-height:40px;padding:6px 14px;font-size:15px}
   #home>.bar .grow{display:none}
   #start{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:5;min-height:60px;font-size:20px;box-shadow:0 10px 30px -8px #000}
@@ -141,7 +143,7 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
     <span class="opt"><span class="lbl" style="margin-left:10px">Camera</span>
     <div class="seg" id="cam"><button data-v="user">Front</button><button data-v="environment">Back</button><button data-v="wide" class="wideBtn">0.5×</button></div></span>
     <span class="opt" id="devOpt" style="display:none"><span class="lbl" style="margin-left:10px">Webcam</span>
-    <select id="camPick" aria-label="Which camera"></select><span style="margin-left:-34px;pointer-events:none;color:var(--ink)">▾</span></span>
+    <span class="pick" style="display:inline-flex;align-items:center;justify-self:start"><select id="camPick" aria-label="Which camera"></select><span style="margin-left:-34px;pointer-events:none;color:var(--ink)">▾</span></span></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">Flash</span>
     <div class="seg" id="flashSet"><button data-v="0">Off</button><button data-v="1">On</button></div></span>
     <span class="opt"><span class="lbl" style="margin-left:10px">QR code</span>
