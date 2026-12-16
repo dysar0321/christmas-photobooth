@@ -102,7 +102,9 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
   #home>.bar .lbl{margin:0!important;font-size:14px}
   #home>.bar .seg{justify-self:start;flex-wrap:wrap;max-width:100%;border-radius:22px}
   #home>.bar .seg button{white-space:nowrap}
-  #home>.bar .pick select{max-width:100%}
+  #home>.bar .pick{min-width:0;max-width:100%}
+  #home>.bar .pick select{min-width:0;width:100%;max-width:min(260px,calc(100vw - 150px));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #home>.bar{grid-template-columns:auto minmax(0,1fr)}
   #home>.bar .seg button{min-height:40px;padding:6px 14px;font-size:15px}
   #home>.bar .grow{display:none}
   #start{position:fixed;left:16px;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:5;min-height:60px;font-size:20px;box-shadow:0 10px 30px -8px #000}
