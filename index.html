@@ -42,6 +42,10 @@ button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
 #snap{display:none;position:absolute;left:50%;bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(84px,15vh,150px) + 70px);transform:translateX(-50%);z-index:3;width:96px;height:96px;min-height:0;padding:0;border-radius:50%;background:transparent;border:6px solid #fff;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 #snap::after{content:'';position:absolute;inset:6px;border-radius:50%;background:#fff;transition:transform .12s}
 #snap:active::after{transform:scale(.86)}#snap.on{display:block}
+/* Manual mode: flip between front and back camera between shots */
+#flip{display:none;position:absolute;left:calc(50% + 84px);bottom:calc(max(16px,env(safe-area-inset-bottom)) + clamp(84px,15vh,150px) + 82px);z-index:3;width:72px;height:72px;min-height:0;padding:0;border-radius:50%;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);border:2px solid rgba(255,255,255,.7);color:#fff;font-size:30px;line-height:1}
+#flip small{display:block;font-size:11px;font-weight:700;margin-top:2px}
+#flip.on{display:block}#flip:disabled{opacity:.5}
 #home>.bar{position:sticky;bottom:0;z-index:2;margin:0 -4px;padding:16px 4px max(4px,env(safe-area-inset-bottom));background:linear-gradient(rgba(11,42,33,0),var(--green2) 35%)}
 #camPick{font:inherit;font-weight:600;color:var(--ink);background:rgba(255,255,255,.1);border:0;border-radius:999px;padding:12px 36px 12px 18px;min-height:48px;max-width:260px;-webkit-appearance:none;appearance:none}#camPick option{color:#000}
 .seg{display:inline-flex;background:rgba(255,255,255,.1);border-radius:999px;padding:4px}
@@ -112,6 +116,7 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
   #thumbs{order:3;width:100%;justify-content:center;gap:8px;padding:2px;overflow:visible}
   #thumbs .slot{height:54px;font-size:18px;border-radius:8px;flex:0 1 auto}
   #snap{width:80px;height:80px;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 140px)}
+  #flip{width:60px;height:60px;font-size:24px;left:calc(50% + 66px);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 150px)}
   #count{font-size:min(45vw,220px)}
 }
 /* phone held sideways: shutter on the right like the Camera app, slim bottom bar */
@@ -124,6 +129,7 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
   #thumbs .slot{height:46px}
   #which{flex:0 1 auto}
   #snap{left:auto;right:max(18px,env(safe-area-inset-right));top:50%;bottom:auto;transform:translateY(-50%)}
+  #flip{left:auto;right:calc(max(18px,env(safe-area-inset-right)) + 10px);top:calc(50% - 130px);bottom:auto;width:60px;height:60px;font-size:24px}
 }
 </style>
 </head>
@@ -163,6 +169,7 @@ video.f-retro{filter:sepia(.35) contrast(.9) saturate(.85) brightness(1.04)}
   <div id="count"></div>
   <div id="flash"></div><div id="light"></div>
   <button id="snap" aria-label="Take photo"></button>
+  <button id="flip" aria-label="Switch camera">⟲<small id="flipLbl">Back</small></button>
   <div class="hud"><span id="which"></span><div id="thumbs"></div><span class="grow"></span><button class="ghost" id="cancel">Cancel</button></div>
 </section>
 
@@ -230,8 +237,8 @@ const paintTimer=()=>{$('timer').classList.toggle('man',mode==='manual');$('time
 seg('mode',mode,v=>{mode=v;store.set('mode',v);if(mode==='auto'&&timer===0){timer=5;store.set('timer','5')}paintTimer()});
 seg('timer',timer,v=>{timer=+v;store.set('timer',v)});paintTimer();
 let tapWait=null;
-function waitTap(){$('snap').classList.add('on');return new Promise(r=>{tapWait=r})}
-function tapped(){if(!tapWait)return;const r=tapWait;tapWait=null;$('snap').classList.remove('on');r()}
+function waitTap(){$('snap').classList.add('on');paintFlip();$('flip').classList.add('on');return new Promise(r=>{tapWait=r})}
+function tapped(){if(!tapWait)return;const r=tapWait;tapWait=null;$('snap').classList.remove('on');$('flip').classList.remove('on');r()}
 $('snap').onclick=e=>{e.stopPropagation();tapped()};
 $('vid').addEventListener('click',tapped);$('freeze').addEventListener('click',tapped);
 document.addEventListener('keydown',e=>{if(e.code==='Space'&&tapWait){e.preventDefault();tapped()}});
@@ -260,6 +267,16 @@ $('camPick').addEventListener('change',async e=>{
   const v=e.target.value;
   if(v==='__ask'){try{const t=await navigator.mediaDevices.getUserMedia({video:true,audio:false});t.getTracks().forEach(x=>x.stop())}catch(er){err('Allow the camera to see the camera names.')}await fillDevs();return}
   devId=v;store.set('devId',v);dropStream();paintCam();
+});
+// Flip button on the shooting screen (Manual mode): Front <-> Back (from 0.5× or a webcam it goes to Front)
+function paintFlip(){$('flipLbl').textContent=(!devId&&cam==='user')?'Back':'Front'}
+let flipping=false;
+$('flip').addEventListener('click',async e=>{
+  e.stopPropagation();if(flipping)return;flipping=true;$('flip').disabled=true;
+  cam=(!devId&&cam==='user')?'environment':'user';devId='';store.set('cam',cam);store.set('devId','');$('camPick').value='';
+  $('cam').querySelectorAll('button').forEach(b=>b.classList.toggle('on',b.dataset.v===cam));paintCam();
+  try{await camera()}catch(err){cam=cam==='user'?'environment':'user';store.set('cam',cam);try{await camera()}catch(_){}}
+  $('vid').classList.toggle('mir',useMirror());paintFlip();$('flip').disabled=false;flipping=false;
 });
 seg('cam',cam,v=>{cam=v;store.set('cam',v);devId='';store.set('devId','');$('camPick').value='';paintCam();dropStream()});paintCam();fillDevs();
 seg('flashSet',flashOn?1:0,v=>{flashOn=v==='1';store.set('flash',v)});
